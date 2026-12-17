@@ -27,6 +27,13 @@ const TIERS = [
   },
 ];
 
+/* Live readout shown beside the rings while the diagram is pinned (facts from the tiers above) */
+const READOUT = [
+  { value: 80, unit: "%+", caption: "of U.S. neighborhoods use Nextdoor" },
+  { value: 3, unit: "", caption: "leading national portals" },
+  { value: 70, unit: "M+", caption: "potential buyers & investors worldwide" },
+];
+
 const RINGS = [
   { r: 95, label: "Local", speed: 40 },
   { r: 175, label: "National", speed: 70 },
@@ -52,9 +59,9 @@ const PARTNERS = [
 ];
 
 const NETWORK_STATS = [
-  { value: "500+", label: "Member firms worldwide" },
-  { value: "50+", label: "Countries reached" },
-  { value: "70M+", label: "Potential buyers & investors" },
+  { value: 500, suffix: "+", label: "Member firms worldwide" },
+  { value: 50, suffix: "+", label: "Countries reached" },
+  { value: 70, suffix: "M+", label: "Potential buyers & investors" },
 ];
 
 export default function Marketing() {
@@ -109,6 +116,30 @@ export default function Marketing() {
           );
         });
 
+        // Photos open from the bottom edge and settle from a zoom
+        gsap.utils.toArray<HTMLElement>(".mk-photo").forEach((photo, i) => {
+          gsap
+            .timeline({ scrollTrigger: { trigger: ".mk-staging", start: "top 70%", once: true }, delay: i * 0.15 })
+            .fromTo(
+              photo,
+              { clipPath: "inset(100% 0% 0% 0% round 1.5rem)" },
+              { clipPath: "inset(0% 0% 0% 0% round 1.5rem)", duration: 1.3, ease: "expo.inOut" },
+            )
+            .from(photo.querySelector("img"), { scale: 1.3, duration: 1.8, ease: "power3.out" }, "<0.1");
+        });
+
+        // "Show-ready" meter: fills a quarter for every ticked item
+        const total = STAGING.length;
+        let ticked = 0;
+        const countEl = root.current?.querySelector<HTMLElement>(".mk-ready-count");
+        const updateMeter = () => {
+          if (countEl) countEl.textContent = String(ticked);
+          gsap.to(".mk-ready-ring", { drawSVG: `${(ticked / total) * 100}%`, duration: 0.6, ease: "power2.out" });
+          gsap.to(".mk-ready-label", { color: ticked === total ? "#9a7b45" : "rgba(11,22,38,0.5)", duration: 0.4 });
+        };
+        gsap.set(".mk-ready-ring", { drawSVG: "0%" });
+        if (countEl) countEl.textContent = "0";
+
         // Checklist: each item ticks itself as it reaches the middle of the screen
         gsap.utils.toArray<HTMLElement>(".mk-check-item").forEach((item) => {
           const tl = gsap
@@ -119,8 +150,16 @@ export default function Marketing() {
           ScrollTrigger.create({
             trigger: item,
             start: "top 62%",
-            onEnter: () => tl.play(),
-            onLeaveBack: () => tl.reverse(),
+            onEnter: () => {
+              tl.play();
+              ticked++;
+              updateMeter();
+            },
+            onLeaveBack: () => {
+              tl.reverse();
+              ticked--;
+              updateMeter();
+            },
           });
         });
 
@@ -132,14 +171,44 @@ export default function Marketing() {
           onEnter: (batch) =>
             gsap.to(batch, { rotateX: 0, opacity: 1, duration: 0.9, ease: "power3.out", stagger: 0.08 }),
         });
-        gsap.from(".mk-net-stat", {
-          y: 30,
-          opacity: 0,
-          duration: 0.9,
-          ease: "power3.out",
-          stagger: 0.12,
-          scrollTrigger: { trigger: ".mk-net-stats", start: "top 85%", once: true },
+        const statTl = gsap
+          .timeline({ scrollTrigger: { trigger: ".mk-net-stats", start: "top 85%", once: true } })
+          .from(".mk-net-stat", { y: 30, opacity: 0, duration: 0.9, ease: "power3.out", stagger: 0.12 });
+        gsap.utils.toArray<HTMLElement>(".mk-net-num").forEach((el, i) => {
+          const target = Number(el.dataset.value);
+          const n = { v: 0 };
+          el.textContent = "0";
+          statTl.to(
+            n,
+            { v: target, duration: 1.6, ease: "power2.out", onUpdate: () => void (el.textContent = String(Math.round(n.v))) },
+            i * 0.12,
+          );
         });
+      });
+
+      /* Partner grid on mouse devices: a gold glow follows the cursor, lighting up the 1px borders */
+      mm.add("(pointer: fine) and (prefers-reduced-motion: no-preference)", (ctx) => {
+        const grid = root.current?.querySelector<HTMLElement>(".mk-partners");
+        if (!grid) return;
+        const addSafe = ctx.add.bind(ctx) as unknown as <A extends unknown[]>(name: string, fn: (...a: A) => void) => (...a: A) => void;
+        gsap.set(".mk-glow", { xPercent: -50, yPercent: -50 });
+        const toX = gsap.quickTo(".mk-glow", "x", { duration: 0.5, ease: "power3.out" });
+        const toY = gsap.quickTo(".mk-glow", "y", { duration: 0.5, ease: "power3.out" });
+        const move = (e: PointerEvent) => {
+          const r = grid.getBoundingClientRect();
+          toX(e.clientX - r.left);
+          toY(e.clientY - r.top);
+        };
+        const enter = addSafe("glowIn", () => gsap.to(".mk-glow", { opacity: 1, duration: 0.4 }));
+        const leave = addSafe("glowOut", () => gsap.to(".mk-glow", { opacity: 0, duration: 0.6 }));
+        grid.addEventListener("pointermove", move);
+        grid.addEventListener("pointerenter", enter);
+        grid.addEventListener("pointerleave", leave);
+        return () => {
+          grid.removeEventListener("pointermove", move);
+          grid.removeEventListener("pointerenter", enter);
+          grid.removeEventListener("pointerleave", leave);
+        };
       });
 
       /* 2a. Desktop: pin the reach diagram and grow the rings with scroll */
@@ -166,7 +235,36 @@ export default function Marketing() {
           },
         });
 
+        // Outlet tags wait for their tier's ring
+        tiers.forEach((tier) => gsap.set(tier.querySelectorAll(".mk-outlet"), { opacity: 0, scale: 0.8 }));
+
+        // Readout: one proxy runs 0 → 3 across the rings; its whole part picks the fact,
+        // the fraction counts the number up (works the same scrolling back)
+        const num = root.current?.querySelector<HTMLElement>(".mk-readout-num");
+        const unit = root.current?.querySelector<HTMLElement>(".mk-readout-unit");
+        const caption = root.current?.querySelector<HTMLElement>(".mk-readout-cap");
+        const proxy = { t: 0 };
+        let shown = -1;
+        const renderReadout = () => {
+          const idx = Math.min(READOUT.length - 1, Math.floor(proxy.t));
+          const f = gsap.utils.clamp(0, 1, (proxy.t - idx) * 1.6);
+          const item = READOUT[idx];
+          if (num) num.textContent = String(Math.round(item.value * gsap.parseEase("power2.out")(f)));
+          if (idx !== shown) {
+            shown = idx;
+            if (unit) unit.textContent = item.unit;
+            if (caption) {
+              caption.textContent = item.caption;
+              gsap.fromTo(caption, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.4, overwrite: true });
+            }
+          }
+        };
+        renderReadout();
+        tl.to(proxy, { t: READOUT.length, duration: READOUT.length, onUpdate: renderReadout }, 0);
+        tl.from(".mk-readout", { opacity: 0, y: 20, duration: 0.3 }, 0);
+
         rings.forEach((ring, i) => {
+          tl.to(tiers[i].querySelectorAll(".mk-outlet"), { opacity: 1, scale: 1, duration: 0.25, stagger: 0.08, ease: "back.out(2)" }, i + 0.35);
           tl.to(ring, { drawSVG: "100%", duration: 1, ease: "power1.inOut" }, i)
             .to(fills[i], { opacity: 1, duration: 0.6 }, i + 0.3)
             .to(labels[i], { opacity: 1, duration: 0.4 }, i + 0.5)
@@ -233,7 +331,7 @@ export default function Marketing() {
                     {t.outlets.map((o) => (
                       <li
                         key={o}
-                        className="rounded-full border border-ink/15 px-3 py-1 text-[11px] font-medium tracking-wide text-ink/70"
+                        className="mk-outlet rounded-full border border-ink/15 px-3 py-1 text-[11px] font-medium tracking-wide text-ink/70"
                       >
                         {o}
                       </li>
@@ -311,6 +409,15 @@ export default function Marketing() {
                   strokeLinejoin="round"
                 />
               </svg>
+
+              {/* Live readout (desktop pinned mode only) */}
+              <div aria-hidden className="mk-readout pointer-events-none absolute -right-4 top-0 hidden w-44 text-right lg:motion-safe:block xl:-right-10">
+                <p className="font-display text-6xl leading-none tabular-nums">
+                  <span className="mk-readout-num">0</span>
+                  <span className="mk-readout-unit text-3xl text-[#9a7b45]" />
+                </p>
+                <p className="mk-readout-cap mt-2 text-[11px] uppercase leading-relaxed tracking-[0.2em] text-ink/55" />
+              </div>
             </div>
           </div>
         </div>
@@ -320,13 +427,13 @@ export default function Marketing() {
       <div className="mk-staging overflow-hidden bg-white text-ink">
         <div className="mx-auto grid max-w-7xl items-center gap-20 px-6 py-28 lg:grid-cols-12 lg:gap-10 lg:px-10 lg:py-40">
           <div className="relative h-[460px] sm:h-[560px] lg:col-span-6 lg:h-[640px]">
-            <div data-speed="12" className="absolute left-0 top-[6%] h-[72%] w-[66%] overflow-hidden rounded-3xl bg-cream shadow-2xl shadow-ink/10">
+            <div data-speed="12" className="mk-photo absolute left-0 top-[6%] h-[72%] w-[66%] overflow-hidden rounded-3xl bg-cream shadow-2xl shadow-ink/10">
               <Image src="/images/pic3.png" alt="Bright living room with a blue sofa and full bookshelves" fill sizes="(min-width: 1024px) 30vw, 66vw" className="object-cover" />
             </div>
-            <div data-speed="-22" className="absolute right-0 top-0 h-[38%] w-[42%] overflow-hidden rounded-3xl bg-cream shadow-2xl shadow-ink/10 ring-8 ring-white">
+            <div data-speed="-22" className="mk-photo absolute right-0 top-0 h-[38%] w-[42%] overflow-hidden rounded-3xl bg-cream shadow-2xl shadow-ink/10 ring-8 ring-white">
               <Image src="/images/pic5.png" alt="Styled dresser with abstract floral art and a ceramic vase" fill sizes="(min-width: 1024px) 20vw, 42vw" className="object-cover" />
             </div>
-            <div data-speed="30" className="absolute bottom-0 right-[6%] h-[42%] w-[44%] overflow-hidden rounded-3xl bg-cream shadow-2xl shadow-ink/10 ring-8 ring-white">
+            <div data-speed="30" className="mk-photo absolute bottom-0 right-[6%] h-[42%] w-[44%] overflow-hidden rounded-3xl bg-cream shadow-2xl shadow-ink/10 ring-8 ring-white">
               <Image src="/images/pic4.png" alt="Minimal bedside table with a plant and an alarm clock" fill sizes="(min-width: 1024px) 20vw, 44vw" className="object-cover" />
             </div>
           </div>
@@ -357,6 +464,18 @@ export default function Marketing() {
                 </li>
               ))}
             </ul>
+            <div className="mt-8 flex items-center gap-4" aria-hidden>
+              <svg viewBox="0 0 48 48" className="size-12 -rotate-90">
+                <circle cx="24" cy="24" r="20" fill="none" stroke="var(--ink)" strokeOpacity="0.1" strokeWidth="2" />
+                <circle className="mk-ready-ring" cx="24" cy="24" r="20" fill="none" stroke="var(--gold)" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <p className="text-[11px] uppercase tracking-[0.3em]">
+                <span className="font-display text-2xl tracking-normal text-ink">
+                  <span className="mk-ready-count">{STAGING.length}</span>/{STAGING.length}
+                </span>
+                <span className="mk-ready-label ml-3 text-ink/50">Show-ready</span>
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -383,21 +502,34 @@ export default function Marketing() {
             {NETWORK_STATS.map((s) => (
               <div key={s.label} className="mk-net-stat flex flex-col-reverse">
                 <dt className="mt-2 text-[11px] uppercase tracking-[0.2em] text-foreground/50">{s.label}</dt>
-                <dd className="font-display text-6xl text-gold">{s.value}</dd>
+                <dd className="font-display text-6xl text-gold tabular-nums">
+                  <span className="mk-net-num" data-value={s.value}>
+                    {s.value}
+                  </span>
+                  {s.suffix}
+                </dd>
               </div>
             ))}
           </dl>
 
-          <ul className="mt-16 grid grid-cols-2 gap-px overflow-hidden rounded-3xl bg-foreground/10 lg:grid-cols-4">
-            {PARTNERS.map((p) => (
-              <li
-                key={p}
-                className="mk-partner grid min-h-32 place-items-center bg-navy p-6 text-center font-display text-lg leading-snug text-foreground/85 transition-colors duration-500 hover:bg-[#123f61] hover:text-gold sm:text-xl"
-              >
-                {p}
-              </li>
-            ))}
-          </ul>
+          <div className="mk-partners relative mt-16 overflow-hidden rounded-3xl bg-foreground/10">
+            {/* Cursor glow: cells are opaque, so it only shows through the 1px gaps between them */}
+            <span
+              aria-hidden
+              className="mk-glow pointer-events-none absolute left-0 top-0 size-[26rem] rounded-full opacity-0"
+              style={{ background: "radial-gradient(circle, rgba(201,169,110,0.9), transparent 65%)" }}
+            />
+            <ul className="relative grid grid-cols-2 gap-px lg:grid-cols-4">
+              {PARTNERS.map((p) => (
+                <li
+                  key={p}
+                  className="mk-partner grid min-h-32 place-items-center bg-navy p-6 text-center font-display text-lg leading-snug text-foreground/85 transition-colors duration-500 hover:bg-[#123f61] hover:text-gold sm:text-xl"
+                >
+                  {p}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
     </section>

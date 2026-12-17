@@ -136,21 +136,7 @@ export default function Footer() {
             );
         });
 
-        // 4. Giant wordmark: letters rise in a wave, scrubbed to the last stretch of the page
-        SplitText.create(".ft-mark", {
-          type: "chars",
-          autoSplit: true,
-          onSplit: (self) =>
-            gsap.from(self.chars, {
-              yPercent: 105,
-              rotate: 6,
-              ease: "power2.out",
-              stagger: 0.04,
-              scrollTrigger: { trigger: ".ft-mark-wrap", start: "top bottom", end: "bottom bottom", scrub: 0.6 },
-            }),
-        });
-
-        // 5. Rotating "back to top" ring
+        // 4. Rotating "back to top" ring
         ring.current = gsap.to(".ft-ring", { rotation: 360, duration: 18, ease: "none", repeat: -1, transformOrigin: "50% 50%" });
         return () => {
           ring.current = null;

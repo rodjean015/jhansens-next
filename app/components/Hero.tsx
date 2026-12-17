@@ -4,6 +4,7 @@ import { useRef } from "react";
 import Image from "next/image";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
+import { whenIntroReady } from "../lib/intro";
 
 gsap.registerPlugin(useGSAP);
 
@@ -42,7 +43,8 @@ export default function Hero() {
           if (!motion) return;
 
           /* ---------- Intro timeline ---------- */
-          const tl = gsap.timeline({ defaults: { ease: "power3.out", duration: 0.9 } });
+          // Paused until the preloader lifts (see lib/intro)
+          const tl = gsap.timeline({ paused: true, defaults: { ease: "power3.out", duration: 0.9 } });
 
           tl.fromTo(
               ".hero-frame",
@@ -140,11 +142,15 @@ export default function Hero() {
             gsap.delayedCall(SLIDE_SECONDS, showNext);
           });
 
-          zoomAndProgress(0, 0.1);
-          gsap.delayedCall(SLIDE_SECONDS + 0.1, showNext);
+          const start = addSafe("start", () => {
+            tl.play();
+            zoomAndProgress(0, 0.1);
+            gsap.delayedCall(SLIDE_SECONDS + 0.1, showNext);
+          });
+          const offIntro = whenIntroReady(start);
 
           /* ---------- Subtle mouse parallax ---------- */
-          if (!finePointer) return;
+          if (!finePointer) return offIntro;
           const frameX = gsap.quickTo(".hero-media", "x", { duration: 1.2, ease: "power3.out" });
           const frameY = gsap.quickTo(".hero-media", "y", { duration: 1.2, ease: "power3.out" });
           const badgeX = gsap.quickTo(".hero-badge", "x", { duration: 1.4, ease: "power3.out" });
@@ -160,7 +166,10 @@ export default function Hero() {
           };
           const el = root.current;
           el?.addEventListener("pointermove", onMove);
-          return () => el?.removeEventListener("pointermove", onMove);
+          return () => {
+            offIntro();
+            el?.removeEventListener("pointermove", onMove);
+          };
         },
       );
 

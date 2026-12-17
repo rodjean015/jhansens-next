@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { useGSAP } from "@gsap/react";
+import { whenIntroReady } from "../lib/intro";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, ScrollToPlugin);
 
@@ -102,11 +103,12 @@ export default function Navbar() {
 
           if (reduce) return;
 
-          /* Intro: bar drops in, then its contents */
-          gsap
-            .timeline({ defaults: { ease: "power3.out" } })
-            .from(header, { yPercent: -100, duration: 0.9 })
-            .from(".nb-intro", { y: -14, autoAlpha: 0, duration: 0.7, stagger: 0.06 }, 0.3);
+          /* Intro: bar drops in, then its contents (held until the preloader lifts) */
+          const intro = gsap
+            .timeline({ paused: true, defaults: { ease: "power3.out" } })
+            .from(header, { yPercent: -100, duration: 0.9 }, 0.5) // lands just after the curtains open
+            .from(".nb-intro", { y: -14, autoAlpha: 0, duration: 0.7, stagger: 0.06 }, 0.8);
+          return whenIntroReady(() => intro.play());
         },
       );
 

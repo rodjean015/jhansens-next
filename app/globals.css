@@ -28,6 +28,11 @@ body {
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
+/* Preloader already played this session (class set by the inline script in layout.tsx) */
+.pl-seen .pl {
+  display: none;
+}
+
 ::selection {
   background: var(--gold);
   color: var(--background);
